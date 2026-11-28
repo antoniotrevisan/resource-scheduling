@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');const {test}=require('node:test');const S=require('./scheduler.js');const fs=require('node:fs');const vm=require('node:vm');const data=vm.runInNewContext(fs.readFileSync(__dirname+'/sample-data.js','utf8')+'\nJSON.stringify(SAMPLE_DATA)');const d=JSON.parse(data);
+test('contagem por situação',()=>{const s=S.snapshot(d,'2026-11-23');assert.deepEqual(s.counts,{allocated:2,available:3,vacation:1,unavailable:1,conflict:1});assert.equal(s.total,8)});
+test('fim exclusivo',()=>assert.equal(S.snapshot(d,'2026-11-26').rows.find(p=>p.id==='p1').status,'available'));
+test('filtro de equipe',()=>assert.equal(S.snapshot(d,'2026-11-23','Dados').total,2));
+test('conflito entre ausência e alocação',()=>assert.equal(S.status([{type:'allocation'},{type:'vacation'}]),'conflict'));
+test('semana atravessa mês',()=>assert.equal(S.week(d,'2026-11-28')[6].date,'2026-12-04'));
+test('próximas alocações ordenadas e filtradas',()=>assert.deepEqual(S.upcoming(d,'2026-11-24',14,'Suporte').map(e=>e.id),['e4','e9']));
+test('rejeita evento com colaborador desconhecido',()=>{const c=structuredClone(d);c.events[0].personId='missing';assert.throws(()=>S.validate(c))});
+test('rejeita intervalo inválido e data impossível',()=>{const c=structuredClone(d);c.events[0].end=c.events[0].start;assert.throws(()=>S.validate(c));assert.throws(()=>S.addDays('2026-02-30',1))});
+test('rejeita IDs duplicados',()=>{const c=structuredClone(d);c.events.push(c.events[0]);assert.throws(()=>S.validate(c))});
