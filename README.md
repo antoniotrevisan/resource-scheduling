@@ -1,100 +1,146 @@
-# Resource Scheduling
+# Resource Scheduling | Gestão de Alocação de Equipes
 
-Demonstração independente de uma plataforma de gestão de alocações e disponibilidade de equipes, inspirada em um projeto corporativo que desenvolvi com apoio de inteligência artificial. O repositório utiliza dados sintéticos e não contém o código original da empresa.
+Plataforma web para gestão de alocações, disponibilidade e planejamento de equipes, integrada ao Google Workspace. O projeto corporativo reúne informações de diferentes calendários em um único painel e incorpora um assistente de inteligência artificial com Gemini para consultas em linguagem natural sobre a operação.
 
 ## Contexto e objetivo
 
-A consulta de diferentes agendas para identificar onde os colaboradores estão alocados, acompanhar férias e verificar disponibilidade exige trabalho manual. O projeto corporativo surgiu para centralizar essas informações e facilitar o planejamento das equipes, reduzindo consultas repetitivas e a dispersão de informações.
+O acompanhamento das alocações exigia consultar agendas individuais, conferir visitas a clientes, verificar períodos de férias e cruzar informações de diferentes fontes. Desenvolvi uma solução para automatizar essa consolidação e permitir que gestores e equipes consultem os dados de maneira centralizada, reduzindo verificações repetitivas e facilitando o planejamento de recursos.
 
-## Projeto corporativo
+## Plataforma corporativa
 
-- Integração de Google Calendar e Google Sheets utilizando Google Apps Script.
-- Consolidação de eventos de dia inteiro, alocações e férias.
-- Painel com visão geral, agenda, equipe e clientes.
-- Indicadores de situação atual, próximas alocações e disponibilidade.
-- Desenvolvimento de interface web com HTML, CSS e JavaScript.
+![Dashboard de alocação de equipes](agenda-alocacao.png)
 
-## Demonstração disponível neste repositório
+*Captura da interface corporativa, com identificações e indicadores internos ocultados.*
 
-- Indicadores de colaboradores alocados, disponíveis, em férias, indisponíveis e com conflitos.
-- Filtro por equipe e navegação por data.
-- Visão de sete dias e próximas alocações em 14 dias.
-- Detecção de sobreposição de alocações e ausências.
-- Importação local de snapshots JSON com validação de registros.
-- Adaptador opcional em Apps Script para leitura de calendários autorizados e publicação de um snapshot em uma planilha.
+- Dashboard com indicadores de alocação, férias, disponibilidade e próximas visitas.
+- Visões de agenda, equipe e clientes, com filtros para acompanhamento operacional.
+- Integração com calendários individuais do Google Calendar e cadastros de colaboradores e clientes no Google Sheets.
+- Identificação de visitas a clientes por regras de normalização dos títulos e aliases de clientes, distinguindo alocações confirmadas de previsões.
+- Tratamento de eventos de dia inteiro, intervalos de datas e férias, com associação dos registros aos colaboradores.
+- Organização dos dados em snapshots para evitar consultar novamente todos os calendários a cada interação com o painel.
+- Assistente IA para exploração das informações operacionais em linguagem natural.
 
-A demonstração abre localmente com dados fictícios. O adaptador não é executado pelo painel, não exige credenciais na demonstração e ainda precisa ser validado em uma conta Google de teste.
+## Assistente de inteligência artificial — Gemini
 
-## Arquitetura
+Uma das principais evoluções da plataforma foi a implementação de um assistente integrado ao Google Gemini. Configurei o acesso à API no ecossistema Google Cloud e utilizei o Google Apps Script para realizar as chamadas HTTP, mantendo a chave de acesso nas propriedades do script, fora do frontend.
 
-```mermaid
-flowchart LR
- A[Google Sheets: cadastro de equipe] --> B[Apps Script]
- C[Google Calendar: eventos autorizados] --> B
- B --> D[Snapshot JSON na planilha]
- E[Dados fictícios] --> F[Motor de regras JS]
- D -->|Importação manual| F
- F --> G[Dashboard e agenda]
+O objetivo é permitir que o usuário consulte informações da agenda sem precisar navegar manualmente pelos filtros e tabelas. A integração com o Gemini foi testada com retorno HTTP 200. O assistente corporativo está identificado na interface como beta.
+
+### Regras e estrutura do agente
+
+Desenvolvi instruções específicas para o contexto de alocação de equipes, com critérios para interpretar datas, colaboradores, módulos, clientes e situações operacionais. A arquitetura do assistente evoluiu para separar a interpretação em linguagem natural das regras determinísticas de negócio, reduzindo a dependência do modelo para calcular disponibilidade e evitando que ele invente registros.
+
+- **Contexto controlado:** utilização de dados organizados a partir do snapshot da agenda, em vez de depender do conhecimento geral do modelo.
+- **Interpretação da intenção:** identificação do tipo de consulta, como disponibilidade, alocações, clientes, férias, previsões e conflitos.
+- **Filtros estruturados:** interpretação de períodos, nomes e equipes para direcionar a consulta aos registros relevantes.
+- **Respostas estruturadas:** instruções para retorno em JSON, permitindo tratar os resultados programaticamente e apresentar respostas textuais ou informações para gráficos.
+- **Validação e cálculo:** abordagem baseada em regras de negócio para calcular os resultados a partir dos dados da agenda. A IA atua como camada de interpretação; a fonte de referência continua sendo o conjunto de registros sincronizados.
+
+### Exemplos de consultas previstas
+
+- Quem da equipe de contabilidade está disponível na próxima terça-feira?
+- Quais colaboradores estão alocados em determinado cliente nesta semana?
+- Quem estará de férias no próximo mês?
+- Quais são as próximas previsões de alocação?
+- Existem conflitos entre compromissos e ausências em determinado período?
+
+Esses exemplos descrevem o escopo de consultas do assistente corporativo; não representam uma bateria de testes de ponta a ponta de todas as intenções.
+
+### Fluxo de integração
+
+```text
+Pergunta do usuário
+        |
+        v
+Interface web / google.script.run
+        |
+        v
+Google Apps Script --> Gemini API (HTTP / JSON)
+        |                    |
+        |<-- Interpretação ---+
+        v
+Validação dos filtros e regras operacionais
+        |
+        v
+Snapshot da agenda --> Motor de cálculo --> Resposta ao usuário
 ```
 
-A separação entre coleta e apresentação permite utilizar um snapshot sem consultar calendários a cada interação. A importação no painel é manual nesta versão. Não há agendamento automático ou sincronização bidirecional implementados aqui.
+## Arquitetura e automatização
 
-## Tecnologias
+No projeto corporativo, a integração com Google Calendar permite consolidar os eventos das agendas individuais. O Google Sheets centraliza os cadastros de referência e o Google Apps Script coordena a coleta, a normalização e a disponibilização dos dados ao painel web.
 
-| Tecnologia | Aplicação |
+Durante o desenvolvimento, o volume de eventos e as consultas sequenciais aos calendários evidenciaram um gargalo de desempenho. A arquitetura evoluiu para trabalhar com snapshots, cache e atualização periódica por gatilhos, separando a coleta dos dados das consultas realizadas pela interface. Essa abordagem reduz chamadas repetidas aos serviços do Google e permite reaproveitar os dados na construção dos indicadores e no assistente IA.
+
+```text
+Google Calendar (agendas individuais) ----+
+Google Sheets (cadastros de referência) ---+--> Apps Script
+Informações de férias --------------------+        |
+                                                   v
+                                         Normalização dos eventos
+                                                   |
+                                                   v
+                                          Snapshot / cache de dados
+                                             |             |
+                                             v             v
+                                        Dashboard     Assistente IA
+```
+
+## Tecnologias e APIs
+
+| Tecnologia / integração | Aplicação no projeto corporativo |
 |---|---|
-| Google Apps Script | Adaptador de integração |
-| Google Calendar / CalendarApp | Leitura de eventos autorizados |
-| Google Sheets / SpreadsheetApp | Cadastro de equipe e armazenamento do snapshot |
-| JavaScript | Normalização, regras de negócio e indicadores |
-| HTML e CSS | Interface web |
-| JSON | Formato de intercâmbio de dados |
-| Node.js | Testes automatizados, opcional |
+| Google Calendar API | Consulta de eventos e consolidação das agendas |
+| Google Sheets | Cadastros e organização dos dados de referência |
+| Google Apps Script | Backend, integração de serviços, processamento e gatilhos |
+| Gemini API / Google Cloud | Interpretação de perguntas e geração de respostas estruturadas |
+| UrlFetchApp | Requisições HTTP à API Gemini |
+| PropertiesService | Armazenamento da configuração da chave de API no backend |
+| google.script.run | Comunicação entre a interface web e o Apps Script |
+| HTML, CSS e JavaScript | Dashboard, filtros, tabelas e interface do assistente |
+| JSON | Intercâmbio de dados e estruturação das respostas |
+
+## Implementação disponível no GitHub
+
+Por confidencialidade, o código público é uma implementação independente, com dados de exemplo. Ele reproduz a lógica central de agendamento e disponibilidade, mas não inclui a integração Gemini nem o ambiente corporativo.
+
+A versão disponível apresenta indicadores de alocação, férias, indisponibilidade e conflitos; filtros por equipe e data; visão de sete dias; próximas alocações em 14 dias; e importação de snapshots JSON. O adaptador `Code.gs` utiliza os serviços nativos `CalendarApp` e `SpreadsheetApp` para ler calendários autorizados e publicar o snapshot em uma planilha. A importação no painel é manual.
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `index.html` | Interface e estilos do painel |
+| `dashboard.js` | Indicadores, filtros, tabelas e importação de snapshots |
+| `scheduler.js` | Validação de registros, regras de disponibilidade e conflitos |
+| `Code.gs` | Adaptador de integração com Google Calendar e Google Sheets |
+| `sample-data.js` | Base de exemplo |
+| `test_scheduler.js` | Testes automatizados das regras de negócio |
 
 ## Como executar
 
 1. Baixe ou clone o repositório.
-2. Abra `index.html` no navegador. Não é necessário instalar dependências.
-3. Use a data de referência (23/11/2026) e os filtros para explorar a base fictícia.
+2. Abra `index.html` em um navegador moderno. Não é necessário instalar dependências.
+3. Explore os indicadores e filtros utilizando a data de referência de 23/11/2026.
 
-Para executar os testes, com Node.js 18 ou superior:
+### Integração opcional com Google Workspace
 
-```sh
-node --test test_scheduler.js
-```
-
-## Integração opcional com Google Workspace
-
-Use somente uma planilha e calendários próprios de teste, com dados fictícios. O adaptador usa serviços nativos do Apps Script, não a API REST do Calendar diretamente.
-
-1. Crie uma planilha com aba `Equipe` e cabeçalhos exatos: `id`, `nome`, `equipe`, `calendarId`.
+1. Crie uma planilha de teste com a aba `Equipe` e os cabeçalhos `id`, `nome`, `equipe`, `calendarId`.
 2. Em Extensões > Apps Script, copie o conteúdo de `Code.gs`.
-3. Configure o fuso do projeto e dos calendários como `America/Sao_Paulo`. O exemplo utiliza o deslocamento UTC-03:00 e uma janela de 30 dias.
-4. Crie eventos de dia inteiro com prefixos `[ALOCACAO]`, `[FERIAS]` ou `[INDISPONIVEL]` em calendários de teste.
+3. Configure o fuso do projeto e dos calendários como `America/Sao_Paulo`.
+4. Crie eventos de dia inteiro em calendários de teste usando os prefixos `[ALOCACAO]`, `[FERIAS]` ou `[INDISPONIVEL]`.
 5. Execute `gerarSnapshot` e revise as permissões solicitadas.
 6. Copie o JSON da célula `Snapshot!A1` para um arquivo `.json` e importe no painel.
 
-O adaptador exporta apenas eventos explicitamente identificados pelos prefixos acima. Não inclui IDs de calendário. Títulos e nomes ainda podem conter dados pessoais: não compartilhe snapshots reais. A coleta falha antes de substituir o snapshot quando um calendário está inacessível. A exportação é limitada a 49.000 caracteres por célula.
+O adaptador utiliza uma janela de 30 dias, publica o snapshot somente após concluir a leitura dos calendários e limita a exportação a 49.000 caracteres por célula. A integração em uma conta Google não foi testada nesta revisão.
 
-## Desafios técnicos
+## Testes automatizados
 
-- Consolidar dados provenientes de diferentes calendários.
-- Tratar corretamente eventos de dia inteiro e datas finais exclusivas.
-- Diferenciar férias, disponibilidade e alocações.
-- Identificar conflitos de agenda sem duplicar a contagem de colaboradores.
-- Preservar informações ao ocorrer uma falha na coleta.
-- Reduzir consultas recorrentes e explorar estratégias de atualização por snapshot.
+Com Node.js 18 ou superior:
 
-Disponibilidade significa ausência de eventos registrados na data, não garantia de capacidade contratual. O painel inclui todos os dias, inclusive finais de semana, e não calcula horas trabalhadas.
+```bash
+node --test test_scheduler.js
+```
 
-## Utilização de inteligência artificial
+Os nove testes passaram na revisão do código público, abrangendo contagem por situação, datas finais exclusivas, filtros por equipe, conflitos, próximas alocações e rejeição de registros inválidos ou duplicados.
 
-Utilizei IA como apoio ao desenvolvimento, à exploração das integrações do Google Workspace, à interpretação de erros e à construção de regras de tratamento dos dados e interfaces. A IA foi utilizada como ferramenta de desenvolvimento; não há modelo de linguagem integrado ao painel demonstrativo.
+## IA no desenvolvimento
 
-## Impacto e participação
-
-O objetivo do projeto corporativo é reduzir controles manuais, facilitar a visualização das alocações e apoiar o planejamento das equipes. Participei do desenvolvimento da solução, das integrações e da evolução da interface. Não apresento estimativas de economia de tempo sem medição validada.
-
-## Privacidade e status
-
-Todos os dados de exemplo são fictícios. Nenhuma integração corporativa, segredo ou credencial é incluída. Esta versão foi criada para portfólio com auxílio de IA e precisa de revisão e compreensão do código por seu responsável antes de divulgação.
+Além da integração do Gemini como recurso da plataforma, utilizei inteligência artificial no desenvolvimento do software, na investigação de erros, no desenho das integrações e no aprimoramento das regras de negócio. O projeto combina automação de processos, integração de APIs e aplicação de modelos de linguagem a uma necessidade operacional real.
